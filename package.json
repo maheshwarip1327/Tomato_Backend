@@ -1,0 +1,51 @@
+{
+  "name": "tomato-live-server",
+  "version": "1.0.0",
+  "description": "Tomato Live – Order Dispatch and Live Tracking System",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "worker": "node src/queues/dispatchWorker.js",
+    "worker:dev": "nodemon src/queues/dispatchWorker.js",
+    "seed": "node src/utils/seed.js",
+    "test": "cross-env NODE_ENV=test node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --detectOpenHandles",
+    "test:watch": "cross-env NODE_ENV=test node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --watch"
+  },
+  "keywords": [
+    "food-delivery",
+    "dispatch",
+    "bullmq",
+    "mongodb",
+    "redis",
+    "socket.io",
+    "geospatial"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "bullmq": "^6.9.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.0",
+    "helmet": "^9.0.0",
+    "ioredis": "^5.11.1",
+    "joi": "^18.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.6",
+    "morgan": "^1.12.1",
+    "redis": "^6.4.0",
+    "socket.io": "^4.8.4",
+    "winston": "^3.19.0"
+  },
+  "devDependencies": {
+    "cross-env": "^10.1.0",
+    "jest": "^30.3.0",
+    "nodemon": "^3.1.14",
+    "socket.io-client": "^4.8.4",
+    "supertest": "^7.2.2"
+  }
+}

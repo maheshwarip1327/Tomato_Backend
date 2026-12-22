@@ -1,0 +1,93 @@
+export const ROLES = Object.freeze({
+  ADMIN: 'ADMIN',
+  CUSTOMER: 'CUSTOMER',
+  RIDER: 'RIDER',
+});
+
+export const VEHICLE_TYPES = Object.freeze({
+  BIKE: 'BIKE',
+  SCOOTER: 'SCOOTER',
+  BICYCLE: 'BICYCLE',
+});
+
+export const RIDER_AVAILABILITY = Object.freeze({
+  AVAILABLE: 'AVAILABLE',
+  BUSY: 'BUSY',
+  OFFLINE: 'OFFLINE',
+});
+
+export const ORDER_STATUS = Object.freeze({
+  CREATED: 'CREATED',
+  READY: 'READY',
+  ASSIGNED: 'ASSIGNED',
+  PICKED_UP: 'PICKED_UP',
+  DELIVERED: 'DELIVERED',
+  CANCELLED: 'CANCELLED',
+});
+
+export const ASSIGNMENT_STATUS = Object.freeze({
+  PENDING: 'PENDING',
+  ACCEPTED: 'ACCEPTED',
+  REJECTED: 'REJECTED',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+});
+
+export const CANCELLABLE_ORDER_STATUSES = Object.freeze([
+  ORDER_STATUS.CREATED,
+  ORDER_STATUS.READY,
+  ORDER_STATUS.ASSIGNED,
+]);
+
+export const ACTIVE_ORDER_STATUSES = Object.freeze([
+  ORDER_STATUS.ASSIGNED,
+  ORDER_STATUS.PICKED_UP,
+]);
+
+export const ACTIVE_ASSIGNMENT_STATUSES = Object.freeze([
+  ASSIGNMENT_STATUS.PENDING,
+  ASSIGNMENT_STATUS.ACCEPTED,
+]);
+
+export const DISPATCH_QUEUE_NAME = 'order-dispatch';
+export const DISPATCH_JOB_NAME = 'assign-nearest-rider';
+export const REALTIME_EVENTS_CHANNEL = 'tomato_live:realtime_events';
+
+export const DEFAULT_DISPATCH_RADII_KM = Object.freeze([2, 5, 10]);
+
+export const SOCKET_EVENTS = Object.freeze({
+  // Customer -> Server
+  JOIN_ORDER_TRACKING: 'join_order_tracking',
+  LEAVE_ORDER_TRACKING: 'leave_order_tracking',
+
+  // Rider -> Server
+  LOCATION_UPDATE: 'location_update',
+  ASSIGNMENT_ACCEPTED: 'assignment_accepted',
+  ASSIGNMENT_REJECTED: 'assignment_rejected',
+
+  // Server -> Clients
+  RIDER_ASSIGNED: 'rider_assigned',
+  RIDER_LOCATION_UPDATED: 'rider_location_updated',
+  ORDER_STATUS_UPDATED: 'order_status_updated',
+  ETA_UPDATED: 'eta_updated',
+  DELIVERY_COMPLETED: 'delivery_completed',
+  ASSIGNMENT_RECEIVED: 'assignment_received',
+  SOCKET_ERROR: 'socket_error',
+});
+
+export const ERROR_CODES = Object.freeze({
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  DUPLICATE_RESOURCE: 'DUPLICATE_RESOURCE',
+  INVALID_STATUS_TRANSITION: 'INVALID_STATUS_TRANSITION',
+  RIDER_UNAVAILABLE: 'RIDER_UNAVAILABLE',
+  RIDER_CAPACITY_EXCEEDED: 'RIDER_CAPACITY_EXCEEDED',
+  DISPATCH_CONFLICT: 'DISPATCH_CONFLICT',
+  DUPLICATE_ASSIGNMENT: 'DUPLICATE_ASSIGNMENT',
+  DATABASE_ERROR: 'DATABASE_ERROR',
+  QUEUE_ERROR: 'QUEUE_ERROR',
+  RATE_LIMIT_EXCEEDED: 'RATE_LIMIT_EXCEEDED',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+});
