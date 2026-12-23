@@ -34,15 +34,13 @@ Both services are built from the same Git repository:
 | Region | (closest to your users / Atlas region) |
 | Root Directory | `server` |
 | Build Command | `npm ci` |
-| Start Command | `npm start` |
+| Start Command (single Web Service — API + Worker) | `npm run start:all` |
+| Start Command (API only, separate Worker service) | `npm start` |
 | Health Check Path | `/api/health` |
 | Auto-Deploy | Yes |
 
-`npm start` runs `node src/server.js`, which:
-
-1. Connects to MongoDB Atlas (`MONGODB_URI`) and Redis (`REDIS_URL`)
-2. Attaches Socket.IO + the Redis Pub/Sub bridge to the HTTP server
-3. Listens on `process.env.PORT` (Render injects `PORT` automatically)
+- `npm run start:all` runs `node src/startAll.js`, which supervises **both** `node src/server.js` (Express + Socket.IO on `process.env.PORT`) and the existing `node src/queues/dispatchWorker.js` (single BullMQ worker) inside the same Render Web Service. Both share the same `MONGODB_URI`, `REDIS_URL`, `JWT_SECRET`, and dispatch configuration. If either process exits unexpectedly, the supervisor shuts down the sibling and exits non-zero so Render restarts the service cleanly.
+- `npm start` runs `node src/server.js` only (use this if you later deploy a separate Background Worker service running `npm run worker`).
 
 ### API required environment variables
 

@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
+    "start:all": "node src/startAll.js",
     "dev": "nodemon src/server.js",
     "worker": "node src/queues/dispatchWorker.js",
     "worker:dev": "nodemon src/queues/dispatchWorker.js",

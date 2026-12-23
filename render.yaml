@@ -1,11 +1,14 @@
 # Render Blueprint — Tomato Live backend
 #
-# Two services, both built from the same repo and sharing the same env vars:
-#   1. tomato-live-api     — Express HTTP + Socket.IO API (web service)
-#   2. tomato-live-worker  — Independent BullMQ dispatch worker (background worker)
+# Single Web Service mode (recommended to avoid paying for a second Background Worker):
+#   Runs BOTH the Express API server (src/server.js) and the existing BullMQ
+#   dispatch worker (src/queues/dispatchWorker.js) via `npm run start:all`.
+#
+# To scale out later, switch startCommand back to `npm start` and re-enable
+# the separate `tomato-live-worker` service (`npm run worker`).
 #
 # These sync:false values are intentionally NOT committed. Set them in the Render
-# dashboard (Environment tab) for BOTH services. Never commit real credentials.
+# dashboard (Environment tab). Never commit real credentials.
 #
 # Dashboard settings if configuring manually are documented in RENDER_DEPLOYMENT.md.
 
@@ -16,7 +19,7 @@ services:
     rootDir: server
     plan: starter
     buildCommand: npm ci
-    startCommand: npm start
+    startCommand: npm run start:all
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
