@@ -1,6 +1,48 @@
 import mongoose from 'mongoose';
 import logger from '../utils/logger.js';
 
+const PRODUCTION_DB_NAME = 'Tomato';
+
+/**
+ * Safely extracts the database name from a MongoDB URI without exposing credentials.
+ */
+const extractDbNameFromUri = (uri) => {
+  try {
+    const parsed = new URL(uri);
+    const pathname = parsed.pathname.replace(/^\/+/, '');
+    return pathname ? decodeURIComponent(pathname.split('/')[0]) : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Resolves the effective MongoDB database name.
+ * - Explicit MONGODB_DB_NAME env var wins when set.
+ * - In production, if the URI specifies lowercase "tomato", normalize it to
+ *   "Tomato" to match the existing case-sensitive Atlas database.
+ * - Local development and test database names (e.g., tomato_live, tomato_live_test)
+ *   are left unchanged.
+ */
+export const resolveDatabaseName = (uri, env = process.env) => {
+  const explicitDbName = env.MONGODB_DB_NAME?.trim();
+  if (explicitDbName) {
+    return explicitDbName;
+  }
+
+  const uriDbName = extractDbNameFromUri(uri);
+  if (
+    env.NODE_ENV === 'production' &&
+    uriDbName &&
+    uriDbName.toLowerCase() === 'tomato' &&
+    uriDbName !== PRODUCTION_DB_NAME
+  ) {
+    return PRODUCTION_DB_NAME;
+  }
+
+  return uriDbName || undefined;
+};
+
 let listenersRegistered = false;
 
 const registerListeners = () => {
@@ -8,7 +50,10 @@ const registerListeners = () => {
   listenersRegistered = true;
 
   mongoose.connection.on('connected', () => {
-    logger.info('MongoDB connected', { db: mongoose.connection.name });
+    logger.info('MongoDB connected', {
+      db: mongoose.connection.name,
+      host: mongoose.connection.host,
+    });
   });
 
   mongoose.connection.on('error', (err) => {
@@ -32,12 +77,28 @@ export const connectMongoDB = async (customUri = null) => {
     uri.includes('directConnection=true') ||
     (process.env.NODE_ENV === 'development' && uri.includes('127.0.0.1'));
 
+  const uriDbName = extractDbNameFromUri(uri);
+  const dbName = resolveDatabaseName(uri);
+
+  if (uriDbName && dbName && uriDbName !== dbName) {
+    logger.warn('Normalizing MongoDB database name case to match existing database', {
+      from: uriDbName,
+      to: dbName,
+    });
+  }
+
   await mongoose.connect(uri, {
+    ...(dbName ? { dbName } : {}),
     serverSelectionTimeoutMS: Number(process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS) || 5000,
     maxPoolSize: Number(process.env.MONGODB_MAX_POOL_SIZE) || 50,
     minPoolSize: Number(process.env.MONGODB_MIN_POOL_SIZE) || 5,
     autoIndex: process.env.NODE_ENV !== 'production',
     ...(shouldUseDirect ? { directConnection: true } : {}),
+  });
+
+  logger.info('MongoDB connection ready', {
+    db: mongoose.connection.name,
+    host: mongoose.connection.host,
   });
 
   return mongoose.connection;
