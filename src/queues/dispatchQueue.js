@@ -171,7 +171,7 @@ export const closeDispatchQueue = async () => {
     queueInstance = null;
   }
   if (queueConnection) {
-    await queueConnection.quit().catch(() => {});
+    await queueConnection.quit().catch(() => { });
     queueConnection = null;
   }
 };

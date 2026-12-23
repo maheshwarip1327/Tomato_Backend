@@ -192,6 +192,18 @@ export const createIORedisClient = (label = 'bullmq', overrides = {}) => {
   client.on('connect', () =>
     logger.debug(`IORedis [${label}] connected`, { target: config.safeTarget, mode: config.mode })
   );
+  client.on('ready', () =>
+    logger.info(`IORedis [${label}] ready`, { target: config.safeTarget, mode: config.mode })
+  );
+  client.on('reconnecting', (delay) =>
+    logger.warn(`IORedis [${label}] reconnecting`, { target: config.safeTarget, delayMs: delay })
+  );
+  client.on('close', () =>
+    logger.warn(`IORedis [${label}] connection closed`, { target: config.safeTarget })
+  );
+  client.on('end', () =>
+    logger.warn(`IORedis [${label}] connection ended`, { target: config.safeTarget })
+  );
   client.on('error', (err) =>
     logger.error(`IORedis [${label}] error`, { target: config.safeTarget, error: err.message })
   );

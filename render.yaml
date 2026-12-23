@@ -1,0 +1,124 @@
+# Render Blueprint — Tomato Live backend
+#
+# Two services, both built from the same repo and sharing the same env vars:
+#   1. tomato-live-api     — Express HTTP + Socket.IO API (web service)
+#   2. tomato-live-worker  — Independent BullMQ dispatch worker (background worker)
+#
+# These sync:false values are intentionally NOT committed. Set them in the Render
+# dashboard (Environment tab) for BOTH services. Never commit real credentials.
+#
+# Dashboard settings if configuring manually are documented in RENDER_DEPLOYMENT.md.
+
+services:
+  - type: web
+    name: tomato-live-api
+    runtime: node
+    rootDir: server
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_MAX_POOL_SIZE
+        value: "50"
+      - key: MONGODB_MIN_POOL_SIZE
+        value: "5"
+      - key: REDIS_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: MAX_DISPATCH_RADIUS_KM
+        value: "10"
+      - key: DISPATCH_RADII_KM
+        value: "2,5,10"
+      - key: AVERAGE_RIDER_SPEED_KMH
+        value: "20"
+      - key: PREP_TIME_MINUTES
+        value: "5"
+      - key: RIDER_LOCATION_MAX_AGE_SECONDS
+        value: "30"
+      - key: LOCATION_HISTORY_INTERVAL_SECONDS
+        value: "15"
+      - key: LOCATION_HISTORY_TTL_SECONDS
+        value: "604800"
+      - key: LOCATION_CACHE_TTL_SECONDS
+        value: "120"
+      - key: ETA_RECALC_MIN_DISTANCE_KM
+        value: "0.1"
+      - key: DISPATCH_JOB_ATTEMPTS
+        value: "5"
+      - key: DISPATCH_JOB_BACKOFF_MS
+        value: "3000"
+      - key: DISPATCH_WORKER_CONCURRENCY
+        value: "10"
+      - key: RATE_LIMIT_WINDOW_MS
+        value: "900000"
+      - key: RATE_LIMIT_MAX_REQUESTS
+        value: "300"
+      - key: AUTH_RATE_LIMIT_MAX_REQUESTS
+        value: "30"
+      - key: LOCATION_RATE_LIMIT_MAX_REQUESTS
+        value: "120"
+      - key: LOG_LEVEL
+        value: info
+
+  - type: worker
+    name: tomato-live-worker
+    runtime: node
+    rootDir: server
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm run worker
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: JWT_SECRET
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_MAX_POOL_SIZE
+        value: "50"
+      - key: MONGODB_MIN_POOL_SIZE
+        value: "5"
+      - key: REDIS_URL
+        sync: false
+      - key: MAX_DISPATCH_RADIUS_KM
+        value: "10"
+      - key: DISPATCH_RADII_KM
+        value: "2,5,10"
+      - key: AVERAGE_RIDER_SPEED_KMH
+        value: "20"
+      - key: PREP_TIME_MINUTES
+        value: "5"
+      - key: RIDER_LOCATION_MAX_AGE_SECONDS
+        value: "30"
+      - key: LOCATION_HISTORY_INTERVAL_SECONDS
+        value: "15"
+      - key: LOCATION_HISTORY_TTL_SECONDS
+        value: "604800"
+      - key: LOCATION_CACHE_TTL_SECONDS
+        value: "120"
+      - key: ETA_RECALC_MIN_DISTANCE_KM
+        value: "0.1"
+      - key: DISPATCH_JOB_ATTEMPTS
+        value: "5"
+      - key: DISPATCH_JOB_BACKOFF_MS
+        value: "3000"
+      - key: DISPATCH_WORKER_CONCURRENCY
+        value: "10"
+      - key: LOG_LEVEL
+        value: info

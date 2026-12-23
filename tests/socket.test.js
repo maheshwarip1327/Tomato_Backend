@@ -265,10 +265,15 @@ describe('Socket.IO Authentication, Room Authorization & Live Events', () => {
     expect(locEvent.longitude).toBe(80.262);
     expect(movedEta.orderId).toBe(orderId);
 
-    // Complete delivery via HTTP and verify live delivery_completed event
-    await request(app)
+    // Complete pickup and delivery via HTTP and verify live status + delivery_completed events
+    const pickupStatusPromise = waitForEvent(ownerSocket, SOCKET_EVENTS.ORDER_STATUS_UPDATED);
+    const pickupRes = await request(app)
       .patch(`/api/orders/${orderId}/pickup`)
       .set('Authorization', `Bearer ${rider.token}`);
+    expect(pickupRes.status).toBe(200);
+    const pickupEvent = await pickupStatusPromise;
+    expect(pickupEvent.status).toBe('PICKED_UP');
+    expect(pickupEvent.orderId).toBe(orderId);
 
     const completedPromise = waitForEvent(ownerSocket, SOCKET_EVENTS.DELIVERY_COMPLETED);
     const deliverRes = await request(app)
@@ -335,5 +340,134 @@ describe('Socket.IO Authentication, Room Authorization & Live Events', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(receivedAfterLeave).toBe(false);
+  });
+
+  test('Disconnected customer can reconnect, rejoin order room, and resume live location updates', async () => {
+    const ownerSocket1 = trackClient(await connectClient(serverUrl, owner.token));
+    const riderSocket = trackClient(await connectClient(serverUrl, rider.token));
+
+    const firstJoin = await emitWithAck(ownerSocket1, SOCKET_EVENTS.JOIN_ORDER_TRACKING, { orderId });
+    expect(firstJoin.success).toBe(true);
+
+    await Order.findByIdAndUpdate(orderId, { status: 'READY', readyAt: new Date() });
+    await dispatchOrder(orderId);
+
+    // Simulate client disconnect
+    const disconnectedPromise = new Promise((resolve) => ownerSocket1.once('disconnect', resolve));
+    ownerSocket1.disconnect();
+    await disconnectedPromise;
+    expect(ownerSocket1.connected).toBe(false);
+
+    // Reconnect (new socket connection) and re-subscribe to order room
+    const ownerSocket2 = trackClient(await connectClient(serverUrl, owner.token));
+    const rejoinAck = await emitWithAck(ownerSocket2, SOCKET_EVENTS.JOIN_ORDER_TRACKING, { orderId });
+    expect(rejoinAck.success).toBe(true);
+
+    const locPromise = waitForEvent(ownerSocket2, SOCKET_EVENTS.RIDER_LOCATION_UPDATED);
+    const locAck = await emitWithAck(riderSocket, SOCKET_EVENTS.LOCATION_UPDATE, {
+      latitude: 13.074,
+      longitude: 80.264,
+    });
+    expect(locAck.success).toBe(true);
+
+    const locEvent = await locPromise;
+    expect(locEvent.orderId).toBe(orderId);
+    expect(locEvent.latitude).toBe(13.074);
+    expect(locEvent.longitude).toBe(80.264);
+  });
+
+  test('Multiple customers and riders stay strictly isolated to their own rooms', async () => {
+    // Register a second rider far enough that each order matches its own nearest rider
+    const rider2 = (
+      await request(app).post('/api/auth/register').send({
+        firstName: 'Second',
+        lastName: 'Rider',
+        email: 'sockrider2@test.dev',
+        phone: '+919600000005',
+        password: 'Password@123',
+        role: 'RIDER',
+        vehicleType: 'SCOOTER',
+        latitude: 13.150,
+        longitude: 80.320,
+        maxOrderCapacity: 2,
+      })
+    ).body.data;
+
+    // Order B belongs to intruder (Customer B) near Rider 2
+    const orderBRes = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${intruder.token}`)
+      .send({
+        restaurantId: new mongoose.Types.ObjectId().toString(),
+        items: [{ itemName: 'Idli', quantity: 1, price: 80 }],
+        restaurantLocation: { latitude: 13.149, longitude: 80.319 },
+        deliveryLocation: { latitude: 13.140, longitude: 80.310 },
+        deliveryAddress: 'Customer B Street',
+      });
+    const orderBId = orderBRes.body.data.order._id;
+
+    const custASocket = trackClient(await connectClient(serverUrl, owner.token));
+    const custBSocket = trackClient(await connectClient(serverUrl, intruder.token));
+    const riderASocket = trackClient(await connectClient(serverUrl, rider.token));
+    const riderBSocket = trackClient(await connectClient(serverUrl, rider2.token));
+
+    await emitWithAck(custASocket, SOCKET_EVENTS.JOIN_ORDER_TRACKING, { orderId });
+    await emitWithAck(custBSocket, SOCKET_EVENTS.JOIN_ORDER_TRACKING, { orderId: orderBId });
+
+    const custALeaks = [];
+    const custBLeaks = [];
+    const riderALeaks = [];
+    const riderBLeaks = [];
+
+    custASocket.on(SOCKET_EVENTS.RIDER_LOCATION_UPDATED, (e) => {
+      if (e.orderId !== orderId) custALeaks.push(e);
+    });
+    custBSocket.on(SOCKET_EVENTS.RIDER_LOCATION_UPDATED, (e) => {
+      if (e.orderId !== orderBId) custBLeaks.push(e);
+    });
+    riderASocket.on(SOCKET_EVENTS.ASSIGNMENT_RECEIVED, (e) => {
+      if (e.orderId !== orderId) riderALeaks.push(e);
+    });
+    riderBSocket.on(SOCKET_EVENTS.ASSIGNMENT_RECEIVED, (e) => {
+      if (e.orderId !== orderBId) riderBLeaks.push(e);
+    });
+
+    const offerAPromise = waitForEvent(riderASocket, SOCKET_EVENTS.ASSIGNMENT_RECEIVED);
+    const offerBPromise = waitForEvent(riderBSocket, SOCKET_EVENTS.ASSIGNMENT_RECEIVED);
+
+    await Order.updateMany(
+      { _id: { $in: [orderId, orderBId] } },
+      { $set: { status: 'READY', readyAt: new Date() } }
+    );
+    await dispatchOrder(orderId);
+    await dispatchOrder(orderBId);
+
+    const [offerA, offerB] = await Promise.all([offerAPromise, offerBPromise]);
+    expect(offerA.orderId).toBe(orderId);
+    expect(offerB.orderId).toBe(orderBId);
+
+    const locAPromise = waitForEvent(custASocket, SOCKET_EVENTS.RIDER_LOCATION_UPDATED);
+    const locBPromise = waitForEvent(custBSocket, SOCKET_EVENTS.RIDER_LOCATION_UPDATED);
+
+    await emitWithAck(riderASocket, SOCKET_EVENTS.LOCATION_UPDATE, {
+      latitude: 13.081,
+      longitude: 80.269,
+    });
+    await emitWithAck(riderBSocket, SOCKET_EVENTS.LOCATION_UPDATE, {
+      latitude: 13.148,
+      longitude: 80.318,
+    });
+
+    const [locA, locB] = await Promise.all([locAPromise, locBPromise]);
+    expect(locA.orderId).toBe(orderId);
+    expect(locA.riderId).toBe(rider.rider._id);
+    expect(locB.orderId).toBe(orderBId);
+    expect(locB.riderId).toBe(rider2.rider._id);
+
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(custALeaks).toHaveLength(0);
+    expect(custBLeaks).toHaveLength(0);
+    expect(riderALeaks).toHaveLength(0);
+    expect(riderBLeaks).toHaveLength(0);
   });
 });

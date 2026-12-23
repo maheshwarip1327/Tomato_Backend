@@ -69,6 +69,14 @@ export const createDispatchWorker = (overrides = {}) => {
     logger.error('Dispatch worker error', { error: err.message });
   });
 
+  workerInstance.on('stalled', (jobId) => {
+    logger.warn('Dispatch worker job stalled and will be retried', { jobId });
+  });
+
+  workerInstance.on('closed', () => {
+    logger.info('Dispatch worker closed');
+  });
+
   return workerInstance;
 };
 
@@ -83,18 +91,22 @@ export const closeDispatchWorker = async () => {
   }
 };
 
-const bootWorkerProcess = async () => {
+export const bootWorkerProcess = async () => {
   process.env.SERVICE_NAME = 'tomato-live-worker';
-  try {
-    await connectMongoDB();
-    await connectRedis();
-    startQueueEventsListener();
-    createDispatchWorker();
+  let isShuttingDown = false;
 
-    logger.info('Tomato Live Dispatch Worker process started successfully');
+  const shutdown = async (signal) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
 
-    const shutdown = async (signal) => {
-      logger.info(`${signal} received. Shutting down dispatch worker gracefully...`);
+    logger.info(`${signal} received. Shutting down dispatch worker gracefully...`);
+    const forceExitTimer = setTimeout(() => {
+      logger.error('Worker graceful shutdown timed out; forcing exit');
+      process.exit(1);
+    }, 10000);
+    forceExitTimer.unref();
+
+    try {
       await closeDispatchWorker();
       await closeQueueEventsListener();
       await closeDispatchQueue();
@@ -103,10 +115,34 @@ const bootWorkerProcess = async () => {
       await disconnectMongoDB();
       logger.info('Dispatch worker shut down cleanly');
       process.exit(0);
-    };
+    } catch (err) {
+      logger.error('Error during worker shutdown', { error: err.message });
+      process.exit(1);
+    }
+  };
 
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
-    process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+
+  process.on('unhandledRejection', (reason) => {
+    logger.error('Worker unhandled promise rejection', {
+      reason: reason instanceof Error ? reason.message : String(reason),
+      stack: reason instanceof Error ? reason.stack : undefined,
+    });
+  });
+
+  process.on('uncaughtException', (err) => {
+    logger.error('Worker uncaught exception', { error: err.message, stack: err.stack });
+    shutdown('uncaughtException');
+  });
+
+  try {
+    await connectMongoDB();
+    await connectRedis();
+    startQueueEventsListener();
+    createDispatchWorker();
+
+    logger.info('Tomato Live Dispatch Worker process started successfully');
   } catch (err) {
     logger.error('Failed to start dispatch worker', { error: err.message, stack: err.stack });
     process.exit(1);
